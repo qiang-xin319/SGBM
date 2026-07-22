@@ -31,10 +31,11 @@ Point origin;         //鼠标按下的起始点
 Rect selection;      //定义矩形选框
 bool selectObject = false;    //是否选择对象
 
-int blockSize = 8, mindisparity = 1, ndisparities = 64, img_channels = 3;
-Ptr<cv::StereoSGBM> sgbm = cv::StereoSGBM::create(mindisparity, ndisparities, blockSize);
 
 
+
+int blockSize = 8, uniquenessRatio = 0, numDisparities = 3;
+Ptr<StereoBM> bm = StereoBM::create(16, 9);
 
 /*事先标定好的左相机的内参矩阵
 fx 0 cx
@@ -59,7 +60,7 @@ fx 0 cx
 0 fy cy
 0  0  1
 */
-Mat cameraMatrixR = (Mat_<double>(3, 3) << 511.8428182, 1.295112628, 317.310253, 0, 513.0748795, 269.5885026, 0, 0, 1);
+Mat cameraMatrixR = (Mat_<double>(3, 3) << 511.8428182, 1.295112628, 317.310253, 0, 513.0748795, 269.5885026,0, 0, 1);
 
 
 /*
@@ -74,7 +75,7 @@ Mat distCoeffR = (Mat_<double>(5, 1) << -0.061588946, 0.122384376, 0.011081232, 
 
 
 
-Mat T = (Mat_<double>(3, 1) << -120.3559901, -0.188953775, -0.662073075);//T平移向量
+Mat T = (Mat_<double>(3, 1) <<-120.3559901,-0.188953775,-0.662073075);//T平移向量
 //[-1.210187345641146e+02,0.519235426836325,-0.425535566316217]
 															 //对应Matlab所得T参数
 //Mat rec = (Mat_<double>(3, 1) << -0.00306, -0.03207, 0.00206);//rec旋转向量，对应matlab om参数  我 
@@ -96,7 +97,6 @@ Mat R;//R 旋转矩阵
 	  /*****立体匹配*****/
 void stereo_match(int, void*)
 {
-	/*
 	bm->setBlockSize(2 * blockSize + 5);     //SAD窗口大小，5~21之间为宜
 	bm->setROI1(validROIL);
 	bm->setROI2(validROIR);
@@ -108,24 +108,9 @@ void stereo_match(int, void*)
 	bm->setSpeckleWindowSize(100);
 	bm->setSpeckleRange(32);
 	bm->setDisp12MaxDiff(-1);
-	*/
-
-	int P1 = 8 * img_channels * blockSize * blockSize;
-	int P2 = 32 * img_channels * blockSize * blockSize;
-	sgbm->setP1(P1);
-	sgbm->setP2(P2);
-	sgbm->setPreFilterCap(1);
-	sgbm->setUniquenessRatio(10);
-	sgbm->setSpeckleRange(100);
-	sgbm->setSpeckleWindowSize(100);
-	sgbm->setDisp12MaxDiff(-1);
-	//sgbm->setNumDisparities(1);
-	sgbm->setMode(cv::StereoSGBM::MODE_HH);
-	
 	Mat disp, disp8;
-	sgbm->compute(rectifyImageL, rectifyImageR, disp);//输入图像必须为灰度图
-	disp8 = Mat(disp.rows, disp.cols, CV_8UC1);
-	normalize(disp, disp8, 0, 255, NORM_MINMAX, CV_8UC1);
+	bm->compute(rectifyImageL, rectifyImageR, disp);//输入图像必须为灰度图
+	disp.convertTo(disp8, CV_8U, 255 / ((numDisparities * 16 + 16)*16.));//计算出的视差是CV_16S格式
 	reprojectImageTo3D(disp, xyz, Q, true); //在实际求距离时，ReprojectTo3D出来的X / W, Y / W, Z / W都要乘以16(也就是W除以16)，才能得到正确的三维坐标信息。
 	xyz = xyz * 16;
 	imshow("disparity", disp8);
@@ -263,12 +248,21 @@ int main()
 	//createTrackbar("UniquenessRatio:\n", "disparity", &uniquenessRatio, 50, stereo_match);
 	// 创建视差窗口 Trackbar
 	//createTrackbar("NumDisparities:\n", "disparity", &numDisparities, 16, stereo_match);
-
+	
 
 	//鼠标响应函数setMouseCallback(窗口名称, 鼠标回调函数, 传给回调函数的参数，一般取0)
 	setMouseCallback("disparity", onMouse, 0);
 	stereo_match(0, 0);
 
 	waitKey();
-	return 0;
+    return 0;
 }
+
+
+
+
+
+
+
+
+
